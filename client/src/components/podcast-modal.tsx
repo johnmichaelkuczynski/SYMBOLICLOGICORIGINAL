@@ -261,13 +261,13 @@ export default function PodcastModal({ isOpen, onClose, sourceText, chunkIndex }
               )}
 
               {!currentPodcast.hasAudio && !currentPodcast.isPreview && (
-                <div className="mt-4 p-3 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-md">
+                <div className="mt-4 p-3 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-md">
                   <div className="flex items-center space-x-2">
-                    <Volume2 className="w-4 h-4 text-yellow-600" />
-                    <span className="font-medium text-yellow-800 dark:text-yellow-200">Audio synthesis requires Azure Speech Service</span>
+                    <Volume2 className="w-4 h-4 text-blue-600" />
+                    <span className="font-medium text-blue-800 dark:text-blue-200">Script generated — audio unavailable for this text length</span>
                   </div>
-                  <p className="text-sm text-yellow-700 dark:text-yellow-300 mt-1">
-                    Configure AZURE_SPEECH_KEY and AZURE_SPEECH_ENDPOINT to enable audio generation.
+                  <p className="text-sm text-blue-700 dark:text-blue-300 mt-1">
+                    You can download the script below and use any text-to-speech tool, or try with a shorter passage.
                   </p>
                 </div>
               )}
