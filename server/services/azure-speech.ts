@@ -10,21 +10,21 @@ if (!fs.existsSync(audioDir)) {
 
 export async function synthesizeSpeech(text: string, podcastId: number): Promise<{ audioPath: string | null; hasAudio: boolean }> {
   const speechKey = process.env.AZURE_SPEECH_KEY;
-  const speechEndpoint = process.env.AZURE_SPEECH_ENDPOINT;
+  const speechRegion = process.env.AZURE_SPEECH_REGION || process.env.AZURE_SPEECH_ENDPOINT;
 
-  if (!speechKey || !speechEndpoint) {
-    console.log("Azure Speech credentials not configured");
+  if (!speechKey || !speechRegion) {
+    console.log("Azure Speech credentials not configured (need AZURE_SPEECH_KEY and AZURE_SPEECH_REGION)");
     return { audioPath: null, hasAudio: false };
   }
 
   try {
-    // Extract region from endpoint format: https://[region].api.cognitive.microsoft.com/
-    let region = 'eastus'; // default fallback
-    const regionMatch = speechEndpoint.match(/https:\/\/([^.]+)\.api\.cognitive\.microsoft\.com/);
+    // Support either a bare region name (e.g. "eastus") or a full endpoint URL
+    let region = speechRegion;
+    const regionMatch = speechRegion.match(/https:\/\/([^.]+)\.(?:api\.cognitive\.microsoft\.com|cognitiveservices\.azure\.com)/);
     if (regionMatch) {
       region = regionMatch[1];
     }
-    
+
     console.log(`Using Azure Speech region: ${region}`);
     const speechConfig = sdk.SpeechConfig.fromSubscription(speechKey, region);
     speechConfig.speechSynthesisOutputFormat = sdk.SpeechSynthesisOutputFormat.Audio16Khz32KBitRateMonoMp3;
@@ -139,15 +139,15 @@ export class AzureSpeechService {
 // Factory function to create Azure Speech Service
 export function createAzureSpeechService(): AzureSpeechService | null {
   const subscriptionKey = process.env.AZURE_SPEECH_KEY;
-  const endpoint = process.env.AZURE_SPEECH_ENDPOINT;
+  const regionOrEndpoint = process.env.AZURE_SPEECH_REGION || process.env.AZURE_SPEECH_ENDPOINT;
 
-  if (!subscriptionKey || !endpoint) {
+  if (!subscriptionKey || !regionOrEndpoint) {
     console.warn("Azure Speech credentials not found. Speech synthesis will be disabled.");
     return null;
   }
 
-  // Extract region from endpoint URL format: https://[region].api.cognitive.microsoft.com/
-  const region = endpoint.match(/https:\/\/([^.]+)\.api\.cognitive\.microsoft\.com/)?.[1] || "eastus";
+  // Support bare region name or full endpoint URL
+  const region = regionOrEndpoint.match(/https:\/\/([^.]+)\.(?:api\.cognitive\.microsoft\.com|cognitiveservices\.azure\.com)/)?.[1] || regionOrEndpoint;
 
   return new AzureSpeechService({
     subscriptionKey,
