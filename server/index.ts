@@ -10,6 +10,20 @@ import { fileURLToPath } from "url";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+// Robust production detection: don't rely solely on NODE_ENV being propagated
+// correctly by the hosting platform's process launcher. The compiled bundle
+// only exists at dist/public after running `npm run build`, which never
+// happens in development (dev runs server/index.ts directly via tsx). If we
+// detect that built output on disk, force production mode regardless of what
+// NODE_ENV was (or wasn't) set to, so we never accidentally fall back to the
+// Vite dev middleware in a deployed environment.
+if (process.env.NODE_ENV !== 'development') {
+  const builtClientDir = path.resolve(__dirname, 'public');
+  if (fs.existsSync(builtClientDir)) {
+    process.env.NODE_ENV = 'production';
+  }
+}
+
 const app = express();
 
 // Environment checking for production deployment
