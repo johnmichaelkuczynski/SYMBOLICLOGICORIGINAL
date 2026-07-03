@@ -1,0 +1,1 @@
+- [Deployment run command must set NODE_ENV=production](deployment-node-env.md) — blank/500 prod site with vite dev errors in logs means run cmd bypasses NODE_ENV.
