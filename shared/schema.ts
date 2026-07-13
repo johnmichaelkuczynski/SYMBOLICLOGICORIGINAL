@@ -99,6 +99,23 @@ export const testResults = pgTable("test_results", {
   completedAt: timestamp("completed_at").defaultNow().notNull(),
 });
 
+export const pageVisits = pgTable("page_visits", {
+  id: serial("id").primaryKey(),
+  ip: text("ip").notNull(),
+  sessionId: text("session_id").notNull(),
+  userAgent: text("user_agent"),
+  referrer: text("referrer"),
+  path: text("path").notNull().default("/"),
+  country: text("country"),
+  countryCode: text("country_code"),
+  city: text("city"),
+  timestamp: timestamp("timestamp").defaultNow().notNull(),
+});
+
+export const insertPageVisitSchema = createInsertSchema(pageVisits).omit({ id: true, timestamp: true });
+export type PageVisit = typeof pageVisits.$inferSelect;
+export type InsertPageVisit = z.infer<typeof insertPageVisitSchema>;
+
 export const podcasts = pgTable("podcasts", {
   id: serial("id").primaryKey(),
   sourceText: text("source_text").notNull(),

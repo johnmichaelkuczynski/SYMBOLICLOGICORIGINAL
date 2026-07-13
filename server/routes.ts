@@ -7,6 +7,30 @@ import { generateAIResponse, generateRewrite, generatePassageExplanation, genera
 import { generatePodcast, generatePreviewScript } from "./services/podcast-generator";
 import { podcasts } from "@shared/schema";
 import { eq } from "drizzle-orm";
+import { randomUUID } from "crypto";
+
+const ANALYTICS_PASSWORD = "1234";
+
+// Geo-lookup cache: ip -> { country, countryCode, city }
+const geoCache = new Map<string, { country: string; countryCode: string; city: string }>();
+
+async function geoLookup(ip: string): Promise<{ country: string; countryCode: string; city: string }> {
+  if (!ip || ip === '::1' || ip.startsWith('127.') || ip.startsWith('10.') || ip.startsWith('192.168.') || ip === 'unknown') {
+    return { country: 'Local', countryCode: 'LO', city: 'Local' };
+  }
+  if (geoCache.has(ip)) return geoCache.get(ip)!;
+  try {
+    const res = await fetch(`http://ip-api.com/json/${ip}?fields=country,countryCode,city,status`, { signal: AbortSignal.timeout(3000) });
+    const data = await res.json() as any;
+    const geo = data.status === 'success'
+      ? { country: data.country || 'Unknown', countryCode: data.countryCode || '??', city: data.city || '' }
+      : { country: 'Unknown', countryCode: '??', city: '' };
+    geoCache.set(ip, geo);
+    return geo;
+  } catch {
+    return { country: 'Unknown', countryCode: '??', city: '' };
+  }
+}
 
 import { getFullDocumentContent } from "./services/document-processor";
 
@@ -1373,6 +1397,52 @@ FEEDBACK: [explanation focusing on content accuracy]`;
     } catch (error) {
       console.error("Error serving audio:", error);
       res.status(500).json({ error: "Failed to serve audio" });
+    }
+  });
+
+  // ── Analytics: track visit ──────────────────────────────────────────────────
+  app.post("/api/analytics/track", async (req, res) => {
+    try {
+      // Assign/refresh visitor session cookie
+      let sessionId = req.cookies?.['vid'];
+      if (!sessionId) {
+        sessionId = randomUUID();
+        res.cookie('vid', sessionId, { maxAge: 30 * 24 * 60 * 60 * 1000, httpOnly: true, sameSite: 'lax' });
+      }
+      const ip = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim()
+        || req.socket?.remoteAddress
+        || 'unknown';
+      const geo = await geoLookup(ip);
+      await storage.recordVisit({
+        ip,
+        sessionId,
+        userAgent: req.headers['user-agent'] || null,
+        referrer: (req.body?.referrer as string) || null,
+        path: (req.body?.path as string) || '/',
+        country: geo.country,
+        countryCode: geo.countryCode,
+        city: geo.city,
+      });
+      res.json({ ok: true });
+    } catch (err) {
+      console.error('Visit tracking error:', err);
+      res.json({ ok: false });
+    }
+  });
+
+  // ── Analytics: stats (password-protected) ────────────────────────────────────
+  app.post("/api/analytics/stats", async (req, res) => {
+    const { password } = req.body || {};
+    if (password !== ANALYTICS_PASSWORD) {
+      return res.status(401).json({ error: "Invalid password" });
+    }
+    try {
+      const stats = await storage.getVisitStats();
+      const recent = await storage.getVisits(new Date(Date.now() - 7 * 24 * 60 * 60 * 1000));
+      res.json({ stats, recent: recent.slice(0, 200) });
+    } catch (err) {
+      console.error('Analytics stats error:', err);
+      res.status(500).json({ error: "Failed to load analytics" });
     }
   });
 

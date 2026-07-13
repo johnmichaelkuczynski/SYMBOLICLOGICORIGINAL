@@ -1,6 +1,6 @@
-import { chatMessages, instructions, rewrites, quizzes, studyGuides, studentTests, users, sessions, purchases, testResults, podcasts, type ChatMessage, type InsertChatMessage, type Instruction, type InsertInstruction, type Rewrite, type InsertRewrite, type Quiz, type InsertQuiz, type StudyGuide, type InsertStudyGuide, type StudentTest, type InsertStudentTest, type User, type InsertUser, type Session, type InsertSession, type Purchase, type InsertPurchase, type TestResult, type InsertTestResult, type Podcast, type InsertPodcast } from "@shared/schema";
+import { chatMessages, instructions, rewrites, quizzes, studyGuides, studentTests, users, sessions, purchases, testResults, podcasts, pageVisits, type ChatMessage, type InsertChatMessage, type Instruction, type InsertInstruction, type Rewrite, type InsertRewrite, type Quiz, type InsertQuiz, type StudyGuide, type InsertStudyGuide, type StudentTest, type InsertStudentTest, type User, type InsertUser, type Session, type InsertSession, type Purchase, type InsertPurchase, type TestResult, type InsertTestResult, type Podcast, type InsertPodcast, type PageVisit, type InsertPageVisit } from "@shared/schema";
 import { db } from "./db";
-import { eq, desc } from "drizzle-orm";
+import { eq, desc, gte, sql } from "drizzle-orm";
 
 export interface IStorage {
   testConnection(): Promise<boolean>;
@@ -51,6 +51,19 @@ export interface IStorage {
   getPodcasts(): Promise<Podcast[]>;
   getPodcastById(id: number): Promise<Podcast | null>;
 
+  // Analytics / page visit tracking
+  recordVisit(visit: InsertPageVisit): Promise<PageVisit>;
+  getVisits(since?: Date): Promise<PageVisit[]>;
+  getVisitStats(): Promise<{
+    total: number;
+    uniqueSessions: number;
+    last24h: number;
+    last7d: number;
+    last30d: number;
+    byCountry: { country: string; countryCode: string; count: number }[];
+    byDay: { date: string; count: number; unique: number }[];
+    byHour: { hour: number; count: number }[];
+  }>;
 }
 
 export class MemStorage implements IStorage {
@@ -367,6 +380,15 @@ export class MemStorage implements IStorage {
   async getPodcastById(id: number): Promise<Podcast | null> {
     return this.podcasts.get(id) || null;
   }
+
+  // Analytics stubs for MemStorage (no-op, DB required for real analytics)
+  async recordVisit(_visit: InsertPageVisit): Promise<PageVisit> {
+    return { id: 0, ip: '', sessionId: '', userAgent: null, referrer: null, path: '/', country: null, countryCode: null, city: null, timestamp: new Date() };
+  }
+  async getVisits(_since?: Date): Promise<PageVisit[]> { return []; }
+  async getVisitStats() {
+    return { total: 0, uniqueSessions: 0, last24h: 0, last7d: 0, last30d: 0, byCountry: [], byDay: [], byHour: [] };
+  }
 }
 
 // Database Storage Implementation
@@ -610,6 +632,80 @@ export class DatabaseStorage implements IStorage {
       .where(eq(podcasts.id, id))
       .returning();
     return podcast || null;
+  }
+
+  async recordVisit(visit: InsertPageVisit): Promise<PageVisit> {
+    const [row] = await db.insert(pageVisits).values(visit).returning();
+    return row;
+  }
+
+  async getVisits(since?: Date): Promise<PageVisit[]> {
+    if (since) {
+      return await db.select().from(pageVisits)
+        .where(gte(pageVisits.timestamp, since))
+        .orderBy(desc(pageVisits.timestamp));
+    }
+    return await db.select().from(pageVisits).orderBy(desc(pageVisits.timestamp));
+  }
+
+  async getVisitStats() {
+    const now = new Date();
+    const h24 = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+    const d7  = new Date(now.getTime() - 7  * 24 * 60 * 60 * 1000);
+    const d30 = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+
+    const [totRow] = await db.select({ count: sql<number>`count(*)::int` }).from(pageVisits);
+    const [uniqRow] = await db.select({ count: sql<number>`count(distinct session_id)::int` }).from(pageVisits);
+    const [h24Row] = await db.select({ count: sql<number>`count(*)::int` }).from(pageVisits).where(gte(pageVisits.timestamp, h24));
+    const [d7Row]  = await db.select({ count: sql<number>`count(*)::int` }).from(pageVisits).where(gte(pageVisits.timestamp, d7));
+    const [d30Row] = await db.select({ count: sql<number>`count(*)::int` }).from(pageVisits).where(gte(pageVisits.timestamp, d30));
+
+    const countryRows = await db
+      .select({
+        country: pageVisits.country,
+        countryCode: pageVisits.countryCode,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(pageVisits)
+      .groupBy(pageVisits.country, pageVisits.countryCode)
+      .orderBy(desc(sql`count(*)`));
+
+    // Last 30 days by day
+    const dayRows = await db.execute(sql`
+      SELECT
+        to_char(timestamp AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS date,
+        COUNT(*)::int AS count,
+        COUNT(DISTINCT session_id)::int AS unique
+      FROM page_visits
+      WHERE timestamp >= ${d30}
+      GROUP BY date
+      ORDER BY date
+    `);
+
+    // By hour of day (all time)
+    const hourRows = await db.execute(sql`
+      SELECT
+        EXTRACT(HOUR FROM timestamp AT TIME ZONE 'UTC')::int AS hour,
+        COUNT(*)::int AS count
+      FROM page_visits
+      GROUP BY hour
+      ORDER BY hour
+    `);
+
+    return {
+      total: totRow?.count ?? 0,
+      uniqueSessions: uniqRow?.count ?? 0,
+      last24h: h24Row?.count ?? 0,
+      last7d: d7Row?.count ?? 0,
+      last30d: d30Row?.count ?? 0,
+      byCountry: countryRows.map(r => ({
+        country: r.country ?? 'Unknown',
+        countryCode: r.countryCode ?? '??',
+        count: r.count,
+      })),
+      byDay: (dayRows.rows as any[]).map(r => ({ date: r.date, count: Number(r.count), unique: Number(r.unique) })),
+      byHour: (hourRows.rows as any[]).map(r => ({ hour: Number(r.hour), count: Number(r.count) })),
+    };
   }
 
 }
