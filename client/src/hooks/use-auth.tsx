@@ -23,7 +23,6 @@ const AuthContext = createContext<AuthContextType | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [hasAttemptedAutoLogin, setHasAttemptedAutoLogin] = useState(false);
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
@@ -44,13 +43,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (userData && !userData.error) {
       setUser(userData);
-    } else if (!hasAttemptedAutoLogin && !isLoading) {
-      // Auto-login as jmkuczynski for testing (only once)
-      console.log("No user authenticated, attempting auto-login as jmkuczynski...");
-      setHasAttemptedAutoLogin(true);
-      loginMutation.mutate({ username: "jmkuczynski", password: "test123" });
     }
-  }, [userData, hasAttemptedAutoLogin, isLoading]);
+  }, [userData]);
 
   const loginMutation = useMutation({
     mutationFn: async ({ username, password }: { username: string; password: string }) => {

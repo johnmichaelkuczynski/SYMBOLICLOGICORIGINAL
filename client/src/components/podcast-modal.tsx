@@ -6,7 +6,6 @@ import { Label } from "@/components/ui/label";
 import { Loader2, Volume2, Download, Play, Pause } from "lucide-react";
 import ModelSelector from "@/components/model-selector";
 import { apiRequest } from "@/lib/queryClient";
-import { useAuth } from "@/hooks/use-auth";
 import type { AIModel } from "@shared/schema";
 
 interface PodcastModalProps {
@@ -24,7 +23,6 @@ interface PodcastResponse {
 }
 
 export default function PodcastModal({ isOpen, onClose, sourceText, chunkIndex }: PodcastModalProps) {
-  const { user } = useAuth();
   const [instructions, setInstructions] = useState("");
   const [selectedModel, setSelectedModel] = useState<AIModel>("openai");
   const [isGenerating, setIsGenerating] = useState(false);
@@ -97,9 +95,6 @@ export default function PodcastModal({ isOpen, onClose, sourceText, chunkIndex }
     onClose();
   };
 
-  const hasCredits = user && user.credits > 100;
-  const isAdmin = user?.username === 'jmkuczynski';
-
   return (
     <Dialog open={isOpen} onOpenChange={handleClose}>
       <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
@@ -152,17 +147,10 @@ export default function PodcastModal({ isOpen, onClose, sourceText, chunkIndex }
           </div>
 
           {/* Generate Button */}
-          <div className="flex justify-between items-center">
-            <div>
-              {!isAdmin && (
-                <p className="text-sm text-muted-foreground">
-                  Cost: 100 credits {hasCredits ? "" : "(Insufficient credits)"}
-                </p>
-              )}
-            </div>
+          <div className="flex justify-end items-center">
             <Button
               onClick={handleGenerate}
-              disabled={isGenerating || (!isAdmin && !hasCredits)}
+              disabled={isGenerating}
               className="flex items-center space-x-2"
             >
               {isGenerating ? (
