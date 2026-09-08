@@ -67,7 +67,7 @@ export default function AuthModal({ isOpen, onClose, defaultTab = "login" }: Aut
       if (result.success) {
         onClose();
         setRegisterData({ username: "", password: "", email: "" });
-        toast({ title: "Success!", description: `Account created! Credits: ${result.user?.credits || 0}` });
+        toast({ title: "Success!", description: "Account created successfully." });
       } else {
         toast({ title: "Registration Failed", description: result.error, variant: "destructive" });
       }
